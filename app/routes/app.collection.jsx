@@ -58,6 +58,7 @@ const GET_COLLECTION_PRODUCTS = `
             id
             title
             totalInventory
+            tags
             featuredImage {
               url
               altText
@@ -482,9 +483,14 @@ export default function CollectionDetail() {
     return product.totalInventory || 0;
   };
 
-  // Preview sort order matching the new 4-tier logic (uses location inventory if configured)
-  const featuredInStock = featured.filter((p) => getInventory(p) > 0);
-  const featuredOOS = featured.filter((p) => getInventory(p) <= 0);
+  // Preorder-tagged featured items keep their featured position even when OOS
+  // (mirrors isPreorder in sort.server.js, which can't be imported client-side)
+  const isPreorder = (product) =>
+    (product.tags || []).some((t) => String(t).trim().toLowerCase() === "preorder");
+
+  // Preview sort order matching the 4-tier logic (uses location inventory if configured)
+  const featuredInStock = featured.filter((p) => getInventory(p) > 0 || isPreorder(p));
+  const featuredOOS = featured.filter((p) => getInventory(p) <= 0 && !isPreorder(p));
   const nonFeaturedInStock = products
     .filter((p) => !featuredSet.has(p.id) && getInventory(p) > 0)
     .sort((a, b) => getInventory(b) - getInventory(a));
@@ -526,6 +532,7 @@ export default function CollectionDetail() {
           id: p.id,
           title: p.title,
           totalInventory: p.totalInventory,
+          tags: p.tags || [],
         }))
       )
     );
@@ -625,7 +632,7 @@ export default function CollectionDetail() {
                 </p>
               ) : (
                 <p>
-                  Star ⭐ products to pin them at the top. If a featured product goes <strong>out of stock</strong>, it will be automatically moved to the <strong>bottom</strong> of the collection. All in-stock non-featured products are sorted by inventory (highest to lowest). Click <strong>Apply Sort to Shopify</strong> to publish.
+                  Star ⭐ products to pin them at the top. If a featured product goes <strong>out of stock</strong>, it will be automatically moved to the <strong>bottom</strong> of the collection — unless it has the <strong>preorder</strong> tag, in which case it keeps its featured position. All in-stock non-featured products are sorted by inventory (highest to lowest). Click <strong>Apply Sort to Shopify</strong> to publish.
                 </p>
               )}
             </Banner>
@@ -675,7 +682,9 @@ export default function CollectionDetail() {
                         </Banner>
                       )}
                       {featured.map((product, idx) => {
-                        const isOOS = (product.totalInventory || 0) <= 0;
+                        const isOOS = getInventory(product) <= 0;
+                        const preorder = isPreorder(product);
+                        const demoted = isOOS && !preorder;
                         const isDragging = dragIndex === idx;
                         const isDragOver = dragOverIndex === idx;
                         return (
@@ -691,12 +700,12 @@ export default function CollectionDetail() {
                             alignItems: "center",
                             gap: 12,
                             padding: "10px 12px",
-                            background: isOOS ? "#fff4f4" : "#fff9e6",
+                            background: demoted ? "#fff4f4" : "#fff9e6",
                             border: isDragOver
                               ? "2px dashed #008060"
-                              : `1px solid ${isOOS ? "#ff9b9b" : "#ffd700"}`,
+                              : `1px solid ${demoted ? "#ff9b9b" : "#ffd700"}`,
                             borderRadius: 8,
-                            opacity: isDragging ? 0.4 : isOOS ? 0.85 : 1,
+                            opacity: isDragging ? 0.4 : demoted ? 0.85 : 1,
                             cursor: "grab",
                             transition: "border 0.1s, opacity 0.1s",
                           }}
@@ -717,7 +726,8 @@ export default function CollectionDetail() {
                               <Text variant="bodyMd" fontWeight="semibold">
                                 {product.title}
                               </Text>
-                              {isOOS && <Badge tone="critical">→ Will go to bottom</Badge>}
+                              {demoted && <Badge tone="critical">→ Will go to bottom</Badge>}
+                              {isOOS && preorder && <Badge tone="info">Preorder — stays pinned</Badge>}
                             </InlineStack>
                             <div style={{ marginTop: 4 }}>
                               {inventoryBadge(product)}

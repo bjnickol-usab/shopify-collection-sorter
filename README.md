@@ -6,7 +6,7 @@ Sort products in any Shopify collection by inventory level (highest → lowest),
 
 - **Manual sort** — sort any single collection by inventory, with featured products pinned to the top
 - **Bulk sort** — select multiple collections and sort them all at once
-- **OOS demotion** — featured products that go out of stock automatically move to the bottom
+- **OOS demotion** — featured products that go out of stock automatically move to the bottom (except those tagged `preorder`)
 - **OOS-only mode** — optionally only move out-of-stock items to the bottom, leaving everything else in place; items restore to their original position when back in stock
 - **Daily auto-sort** — schedule sorting to run automatically once per day via Vercel Cron
 - **Location-based inventory** — choose specific Shopify locations (e.g. only your online fulfillment warehouse) to determine in-stock/out-of-stock status, ignoring retail or other locations
@@ -74,10 +74,12 @@ See `.env.example`. In Vercel, also set `CRON_SECRET` (any random string) to sec
 ## How Sorting Works
 
 **Normal mode (4-tier):**
-1. Featured + in stock (your saved order)
+1. Featured + in stock, or featured + tagged `preorder` (your saved order)
 2. Non-featured + in stock (inventory high → low)
 3. Non-featured + out of stock
-4. Featured + out of stock (demoted to the very bottom)
+4. Featured + out of stock, not tagged `preorder` (demoted to the very bottom)
+
+**Preorder items:** a featured product with the `preorder` tag (case-insensitive) keeps its featured position even when out of stock, since preorder items are expected to have no inventory. The tag has no effect on non-featured products or in OOS-only mode.
 
 **OOS-only mode:**
 - Only out-of-stock items move to the bottom

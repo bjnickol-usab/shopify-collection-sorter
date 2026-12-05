@@ -2,10 +2,10 @@
  * Shared sort logic - used by app.collection.jsx, api.bulk-sort.jsx, api.cron.jsx
  *
  * NORMAL MODE (4-tier):
- *   1. Featured + in stock (saved order)
+ *   1. Featured + in stock, or featured + tagged "preorder" (saved order)
  *   2. Non-featured + in stock (high → low inventory)
  *   3. Non-featured + out of stock
- *   4. Featured + out of stock (demoted)
+ *   4. Featured + out of stock, not preorder (demoted)
  *
  * OOS-ONLY MODE:
  *   - Only moves OOS items to bottom
@@ -32,20 +32,38 @@ export function getEffectiveInventory(product, locationInventory = {}) {
 }
 
 /**
+ * True if the product carries the "preorder" tag (case-insensitive).
+ * @param {Object} product - product with tags (array of strings)
+ * @returns {boolean}
+ */
+export function isPreorder(product) {
+  return (product?.tags || []).some((t) => String(t).trim().toLowerCase() === "preorder");
+}
+
+/**
+ * True if a FEATURED product should hold its featured position:
+ * it is in stock, or it is tagged "preorder" (preorder items are
+ * expected to be out of stock, so they are never demoted).
+ */
+export function keepsFeaturedPosition(product, locationInventory = {}) {
+  return getEffectiveInventory(product, locationInventory) > 0 || isPreorder(product);
+}
+
+/**
  * Build sorted order for NORMAL mode.
  */
 export function buildNormalSortOrder(products, featuredRows, locationInventory = {}) {
   const featuredIds = new Set(featuredRows.map((r) => r.product_id));
 
-  const featuredInStock = featuredRows
+  const featuredProducts = featuredRows
     .map((f) => products.find((p) => p.id === f.product_id))
-    .filter(Boolean)
-    .filter((p) => getEffectiveInventory(p, locationInventory) > 0);
+    .filter(Boolean);
 
-  const featuredOOS = featuredRows
-    .map((f) => products.find((p) => p.id === f.product_id))
-    .filter(Boolean)
-    .filter((p) => getEffectiveInventory(p, locationInventory) <= 0);
+  // Featured + (in stock OR tagged preorder) — keep saved featured order
+  const featuredInStock = featuredProducts.filter((p) => keepsFeaturedPosition(p, locationInventory));
+
+  // Featured + out of stock + not preorder — demoted to the very bottom
+  const featuredOOS = featuredProducts.filter((p) => !keepsFeaturedPosition(p, locationInventory));
 
   const nonFeaturedInStock = products
     .filter((p) => !featuredIds.has(p.id) && getEffectiveInventory(p, locationInventory) > 0)

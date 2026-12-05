@@ -34,6 +34,7 @@ const GET_COLLECTION_PRODUCTS = `
           node {
             id
             totalInventory
+            tags
             variants(first: 50) {
               edges {
                 node {
